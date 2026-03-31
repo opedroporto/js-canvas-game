@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Find The Lion</title>
+    <link rel="icon" type="image/x-icon" href="favicon.ico">
+</head>
+<body>
+
+    <button id="playBtn" class="pushable">
+        <span class="front">
+            Play
+        </span>
+    </button>
+
+    <button id="playAgainBtn" class="pushable">
+        <span class="front">
+            Play again
+        </span>
+    </button>
+
+    <canvas id="canvas" width="1280" height="720">
+        <script>
+            // canvas
+            var canvas = document.getElementById("canvas")
+            var ctx = canvas.getContext("2d")
+
+            // resize canvas to fill screen
+            function resizeCanvas() {
+                canvas.width = window.innerWidth
+                canvas.height = window.innerHeight
+            }
+
+            window.addEventListener("resize", resizeCanvas)
+            resizeCanvas()
+
+            // keys
+            window.addEventListener("contextmenu", (e) => {
+                e.preventDefault()
+            })
+            const keys = {}
+            window.addEventListener('keydown', e => {
+                keys[e.code] = true
+            })
+            window.addEventListener('keyup', e => {
+                keys[e.code] = false
+            })
+
+            // mouse click
+            canvas.addEventListener("click", (e) => {
+                const rect = canvas.getBoundingClientRect()
+
+                const mouseX = e.clientX - rect.left
+                const mouseY = e.clientY - rect.top
+
+                handleClick(mouseX, mouseY)
+            })
+
+            function screenToWorld(x, y) {
+                return {
+                    x: x + cameraX,
+                    y: y + cameraY
+                }
+            }
+
+            function handleClick(mouseX, mouseY) {
+                const world = screenToWorld(mouseX, mouseY)
+
+                for (let obj_name in game_objects) {
+                    let obj = game_objects[obj_name]
+
+                    if (obj.type !== "lion" || !obj.active) continue
+
+                    const clicked =
+                        world.x >= obj.x &&
+                        world.x <= obj.x + obj.width &&
+                        world.y >= obj.y &&
+                        world.y <= obj.y + obj.height
+
+                    if (clicked) {
+                        onLionClicked(obj)
+                        break
+                    }
+                }
+            }
+
+            function onLionClicked(obj) {
+                if (obj.active) {
+                    capturedLionsCounter += 1
+                    obj.active = false
+
+                    // play sound effect
+                    captureSound.volume = 1
+                    captureSound.currentTime = 0
+                    captureSound.play()
+                }
+            }
+
+            // mouse handle
+            canvas.addEventListener("mousemove", (e) => {
+                if (gameState !== "play") return
+
+                const rect = canvas.getBoundingClientRect()
+
+                const mouseX = e.clientX - rect.left
+                const mouseY = e.clientY - rect.top
+
+                handleHover(mouseX, mouseY)
+            })
+
+            function handleHover(mouseX, mouseY) {
+                const world = screenToWorld(mouseX, mouseY)
+
+                let hoveringLion = false
+
+                for (let obj_name in game_objects) {
+                    let obj = game_objects[obj_name]
+
+                    if (obj.type !== "lion" || !obj.active) continue
+
+                    const inside =
+                        world.x >= obj.x &&
+                        world.x <= obj.x + obj.width &&
+                        world.y >= obj.y &&
+                        world.y <= obj.y + obj.height
+
+                    if (!isObjectVisible(obj)) {
+                        continue
+                    }
+
+                    if (inside) {
+                        hoveringLion = true
+                        break
+                    }
+                }
+
+                canvas.style.cursor = hoveringLion ? "pointer" : "default"
+            }
+
+            // GAME STATE
+            let gameState = "menu" // "menu" or "play" or "end"
+
+            // canvas color
+            canvas.style.backgroundColor = "#d9c27a"
+            
+            // viewbox
+            const WORLD_WIDTH = 6000
+            const WORLD_HEIGHT = 6000
+
+            // viewport
+            let cameraX = WORLD_WIDTH/2 - canvas.width/2
+            let cameraY = WORLD_HEIGHT/2 - canvas.height/2
+            let cameraSpeed = 20
+
+            // load assets
+            const logoImg = new Image()
+            logoImg.src = "assets/logo.png"
+
+            const groundImg = new Image()
+            groundImg.src = "assets/ground.png"
+
+            const rockImg = new Image()
+            rockImg.src = "assets/rock.png"
+
+            const grassImg = new Image()
+            grassImg.src = "assets/grass.png"
+
+            // load audios
+            const bgMusic = new Audio("assets/song.mp3")
+            const captureSound = new Audio("assets/capture.mp3")
+            const startSound = new Audio("assets/start.mp3")
+            const rustlingSound = new Audio("assets/rustling.mp3")
+            const gamewinSound = new Audio("assets/gamewin.mp3")
+            
+            // lions
+            const lionImages = []
+            for (let i=1; i <= 6; i++) {
+                const lionImg = new Image()
+                lionImg.src = `assets/lion${i}.png`
+                lionImages.push(lionImg)
+            }
+
+            function generateObjects() {
+                // create game objects
+                game_objects = {}
+    
+                // create lions
+                for (let i=1; i <= 6; i++) {
+                    // calculate a random spawn location
+                    let x_pos = randomInt((canvas.width/2), WORLD_WIDTH - (canvas.width/2))
+                    let y_pos = randomInt((canvas.height/2), WORLD_HEIGHT - (canvas.height/2))
+                    let ok = false
+                    // recalculate until not in viewport
+                    while (!ok) {
+                        x_pos = randomInt((canvas.width/2), WORLD_WIDTH - (canvas.width/2))
+                        y_pos = randomInt((canvas.height/2), WORLD_HEIGHT - (canvas.height/2))
+                        // if outside
+                        if (!((cameraX-120) <= x_pos && x_pos <= (cameraX + canvas.width))) {
+                            if (!((cameraX-120) <= y_pos && y_pos <= (cameraY + canvas.height))) {
+                                ok = true
+                            }
+                        }
+                    }
+    
+                    // create lion object at this random location
+                    moods = ["happy", "excited", "laughing", "suspicious", "silly", "flirty"]
+                    lion = {
+                        type: "lion",
+                        mood: moods[i-1],
+                        active: true,
+                        x: x_pos,
+                        y: y_pos,
+                        width: 120,
+                        height: 120,
+                        img: lionImages[i-1]
+                    }
+                    game_objects[`lion${i}`] = lion
+                }
+    
+                // create decorations
+                decoCount = 100
+                for (let i = 1; i <= decoCount; i++) {
+                    let x_pos = Math.floor(Math.random() * WORLD_WIDTH)
+                    let y_pos = Math.floor(Math.random() * WORLD_HEIGHT)
+    
+                    let isGrass = Math.random() < 0.7
+    
+                    let obj = {
+                        type: isGrass ? "grass" : "rock",
+                        active: true,
+                        x: x_pos,
+                        y: y_pos,
+                        width: 120,
+                        height: 120,
+                        rotation: Math.random() * Math.PI * 2,
+                        img: isGrass ? grassImg : rockImg
+                    }
+    
+                    game_objects[`deco${i}`] = obj
+                }
+            }
+            generateObjects()
+
+            // variables
+            let lionsInsideViewport = {}
+            let lionsCount = 0
+            let capturedLionsCounter = 0
+            let lionWasInViewport = {}
+            for (let obj_name in game_objects) {
+                if (game_objects[obj_name].type === "lion") {
+                    lionWasInViewport[obj_name] = false
+                }
+            }
+
+            function drawPlay() {
+                // reset view port transform
+                ctx.setTransform(1, 0, 0, 1, 0, 0)
+
+                // clear screen
+                ctx.clearRect(0, 0, canvas.width, canvas.height)
+
+                // apply camera
+                ctx.translate(-cameraX, -cameraY)
+
+                // draw background
+                const pattern = ctx.createPattern(groundImg, "repeat")
+                ctx.fillStyle = pattern
+                ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT)
+
+                // draw game objects
+                for (let obj_name in game_objects) {
+                    obj = game_objects[obj_name]
+                    if (obj.active) {
+                        ctx.drawImage(obj.img, obj.x, obj.y, obj.width, obj.height)
+                    }
+                }
+
+                // reset view port transform
+                ctx.setTransform(1, 0, 0, 1, 0, 0)
+
+                // draw vignette effect and audio effects
+                if (lionsCount == 0) {
+                    let gradient = ctx.createRadialGradient(
+                        canvas.width / 2, canvas.height / 2, 25,
+                        canvas.width / 2, canvas.height / 2, canvas.width*0.5
+                    )
+                    gradient.addColorStop(0, "rgba(0, 0, 0, 0)")
+                    gradient.addColorStop(0.85, "rgba(0, 0, 0, 0.9)")
+                    gradient.addColorStop(1, "rgba(0, 0, 0, 1)")
+                    ctx.fillStyle = gradient
+                    ctx.fillRect(0, 0, canvas.width, canvas.height)
+                } else {
+                    let gradient = ctx.createRadialGradient(
+                        canvas.width / 2, canvas.height / 2, 25,
+                        canvas.width / 2, canvas.height / 2, canvas.width*0.5
+                    )
+                    gradient.addColorStop(0, "rgba(0, 0, 0, 0)")
+                    gradient.addColorStop(0.4, "rgba(0, 0, 0, 0.7)")
+                    gradient.addColorStop(0.75, "rgba(0, 0, 0, 0.9)")
+                    gradient.addColorStop(1, "rgba(0, 0, 0, 1)")
+                    ctx.fillStyle = gradient
+                    ctx.fillRect(0, 0, canvas.width, canvas.height)
+
+                    // visual
+                    ctx.fillStyle = "rgba(0, 0, 255, 0.05)"
+                    ctx.fillRect(0, 0, canvas.width, canvas.height)
+                }
+
+                // draw UI
+                ctx.setTransform(1, 0, 0, 1, 0, 0)
+
+                // draw minimap
+
+                // draw minimap background
+                ctx.lineWidth = 4
+                ctx.fillStyle = "#111"
+                mp_width = 200
+                mp_height = 200
+                mp_x_start = (canvas.width-mp_width) - 10
+                mp_y_start = (canvas.height-mp_height) - 10
+                ctx.fillRect(mp_x_start, mp_y_start, mp_width, mp_height)
+                ctx.strokeStyle = "#222"
+                ctx.strokeRect(mp_x_start, mp_y_start, mp_width, mp_height)
+
+                ctx.font = "12px arial"
+                ctx.fillStyle = "white"
+                ctx.textAlign = "left"
+                ctx.fillText("Viewbox", mp_x_start + 5, mp_y_start + 15)
+
+                // draw viewport on minimap
+                ctx.fillStyle = "grey"
+                mpvp_x_start = mp_width*cameraX/WORLD_WIDTH + mp_x_start
+                mpvp_y_start = mp_height*cameraY/WORLD_HEIGHT + mp_y_start
+                mpvp_width = mp_width*canvas.width/WORLD_WIDTH
+                mpvp_height = mp_height*canvas.height/WORLD_HEIGHT
+                ctx.fillRect(mpvp_x_start, mpvp_y_start, mpvp_width, mpvp_height)
+                ctx.strokeStyle = "#222"
+                ctx.strokeRect(mpvp_x_start, mpvp_y_start, mpvp_width, mpvp_height)
+
+                ctx.font = "12px arial"
+                ctx.fillStyle = "white"
+                ctx.textAlign = "center"
+                ctx.fillText("Viewport", mpvp_x_start + mpvp_width/2, mpvp_y_start + mpvp_height/2)
+
+                // draw logo
+                logo_width = 427
+                logo_height = 111
+                ctx.drawImage(logoImg, canvas.width/2 - (logo_width/2), 0, logo_width, logo_height)
+
+                // draw captured lions counter
+                ctx.fillStyle = "rgba(0, 0, 0, 0.5)"
+                boxWidth = 275
+                boxHeight = 50
+                ctx.fillRect(0, 0, boxWidth, boxHeight)
+                ctx.font = "30px arial"
+                ctx.fillStyle = "white"
+                ctx.textAlign = "left"
+                ctx.fillText(`Captured lions: ${capturedLionsCounter}/6`, 0, 35)
+                
+
+                // lion inside viewport
+
+                // count
+                lionsCount = 0
+                for (let obj_name in game_objects) {
+                    obj = game_objects[obj_name]
+                    if (obj["type"] == "lion") {
+                        if (lionsInsideViewport[obj_name]) {
+                            lionsCount += 1
+                        }     
+                    }
+                }
+                
+                if (lionsCount == 1) {
+                    for (let obj_name in game_objects) {
+                        obj = game_objects[obj_name]
+                        if (obj["type"] == "lion") {
+                            if (lionsInsideViewport[obj_name]) {
+                                // box
+                                ctx.fillStyle = "rgba(0, 0, 0, 0.5)"
+                                boxWidth = 600
+                                boxHeight = 50
+                                ctx.fillRect(canvas.width/2 - (boxWidth/2), canvas.height - 135, boxWidth, boxHeight)
+                                
+                                // text
+                                ctx.font = "30px arial"
+                                ctx.fillStyle = "white"
+                                ctx.textAlign = "center"
+                                ctx.fillText(`👀 A ${obj.mood} lion entered your viewport...`, canvas.width/2, canvas.height - 100)
+                                ctx.fillText(`Find it and click to capture it.`, canvas.width/2, canvas.height - 50)
+
+                                // camera
+                                cameraSpeed = 5
+                            }     
+                        }
+                    }
+                } else if (lionsCount >= 2) {
+                    // box
+                    ctx.fillStyle = "rgba(0, 0, 0, 0.5)"
+                    boxWidth = 600
+                    boxHeight = 50
+                    ctx.fillRect(canvas.width/2 - (boxWidth/2), canvas.height - 135, boxWidth, boxHeight)
+                    
+                    // text
+                    ctx.font = "30px arial"
+                    ctx.fillStyle = "white"
+                    ctx.textAlign = "center"
+                    ctx.fillText(`👀 Many lions entered your viewport...`, canvas.width/2, canvas.height - 100)
+                    ctx.fillText(`Find it and click to capture it.`, canvas.width/2, canvas.height - 50)
+
+
+                    // camera
+                    cameraSpeed = 5
+                } else {
+                    // draw instruction text
+                    ctx.fillStyle = "rgba(0, 0, 0, 0.5)"
+                    boxWidth = 620
+                    boxHeight = 50
+                    ctx.fillRect(canvas.width/2 - (boxWidth/2), canvas.height - 135, boxWidth, boxHeight)
+                    ctx.font = "30px arial"
+                    ctx.fillStyle = "white"
+                    ctx.textAlign = "center"
+                    ctx.fillText(`Move your screen (with WASD) to find lions.`, canvas.width/2, canvas.height - 100)
+                    
+                    cameraSpeed = 20
+                }
+
+                // detect when lion enters in viewport
+                for (let obj_name in game_objects) {
+                    let obj = game_objects[obj_name]
+
+                    if (obj.type !== "lion" || !obj.active) continue
+
+                    const isInViewport = isObjectInViewport(obj)
+
+                    // enters viewport
+                    if (!lionWasInViewport[obj_name] && isInViewport) {
+                        // play sound
+                        rustlingSound.loop = false
+                        rustlingSound.volume = 0.5
+                        rustlingSound.play()
+                    }
+
+                    // update state
+                    lionWasInViewport[obj_name] = isInViewport
+                }
+                
+                // detect lions inside viewport
+                for (let obj_name in game_objects) {
+                    obj = game_objects[obj_name]
+                    if (obj["type"] == "lion") {
+                        if (isObjectInViewport(obj) && obj.active) {
+                            lionsInsideViewport[obj_name] = true
+                        } else {
+                            lionsInsideViewport[obj_name] = false
+                        }       
+                    }
+                }
+
+
+                // end of game
+                if (capturedLionsCounter == 6) {
+                    gameState = "end"
+                    playAgainBtn.style.display = "block"
+
+                    // play sound
+                    gamewinSound.currentTime = 0
+                    gamewinSound.play()
+
+                    // reset cursor
+                    canvas.style.cursor = "default"
+                }
+            }
+
+            function updatePlay() {
+                // camera movements
+                if (keys["KeyW"] || keys["ArrowUp"]) cameraY += -cameraSpeed
+                if (keys["KeyS"] || keys["ArrowDown"]) cameraY += cameraSpeed
+                if (keys["KeyA"] || keys["ArrowLeft"]) cameraX += -cameraSpeed
+                if (keys["KeyD"] || keys["ArrowRight"]) cameraX += cameraSpeed
+
+                // limit to world bounds
+                cameraX = Math.max(0, Math.min(cameraX, WORLD_WIDTH - canvas.width))
+                cameraY = Math.max(0, Math.min(cameraY, WORLD_HEIGHT - canvas.height))
+                
+            }
+
+            function drawMenu() {
+                // reset view port transform
+                ctx.setTransform(1, 0, 0, 1, 0, 0)
+
+                // clear screen
+                ctx.clearRect(0, 0, canvas.width, canvas.height)
+
+                // draw logo
+                logo_width = 427
+                logo_height = 111
+                ctx.drawImage(logoImg, canvas.width/2 - (logo_width/2), 0, logo_width, logo_height)
+
+                // draw text
+                ctx.font = "30px arial"
+                ctx.fillStyle = "#805025"
+                ctx.textAlign = "center"
+                ctx.fillText(`Lost in the savanna are six lions, each with a unique personality…`, canvas.width/2, 150)
+                ctx.fillText(`it’s your job to find them. Scan the landscape carefully`, canvas.width/2,185)
+                ctx.fillText(`and when a lion enters your viewport, you’ll receive a hint`, canvas.width/2, 220)
+                ctx.fillText(`Spot them quickly and capture them all!`, canvas.width/2, 255)
+                ctx.font = "bold 30px arial"
+                ctx.fillText(`How to play:`, canvas.width/2, 315)
+                ctx.font = "30px arial"
+                ctx.fillText(`Use WASD to move the camera around the map.`, canvas.width/2, 350)
+                ctx.fillText(`Use left button click to capture a lion.`, canvas.width/2, 385)
+
+
+                // draw bottom text
+                ctx.font = "bold 30px arial"
+                ctx.fillText(`Concept & Objective:`, canvas.width/2, 600)
+                ctx.font = "30px arial"
+                ctx.fillText(`This game was developed to illustrate the concepts`, canvas.width/2, 635)
+                ctx.fillText(`of viewport and viewBox in SVG.`, canvas.width/2, 670)
+
+                ctx.fillText(`The player controls a “camera” (the viewport) that`, canvas.width/2, 705)
+                ctx.fillText(`moves across a larger world (the viewBox).`, canvas.width/2, 740)
+                ctx.font = "bold 30px arial"
+                ctx.fillText(`Credits:`, canvas.width/2, 810)
+                ctx.font = "30px arial"
+                ctx.fillText(`Play button inspired by Josh W. Comeau.`, canvas.width/2, 845)
+                ctx.fillText(`Lion and environment assets by Freepik`, canvas.width/2, 880)
+                ctx.fillText(`Other assets are free to use.`, canvas.width/2, 915)
+            }
+            
+
+            function drawEnd() {
+                // reset view port transform
+                ctx.setTransform(1, 0, 0, 1, 0, 0)
+
+                // clear screen
+                ctx.clearRect(0, 0, canvas.width, canvas.height)
+
+                // canvas color
+                canvas.style.backgroundColor = "#d9c27a"
+            
+                // draw logo
+                logo_width = 427
+                logo_height = 111
+                ctx.drawImage(logoImg, canvas.width/2 - (logo_width/2), 0, logo_width, logo_height)
+
+                // draw text
+                ctx.font = "bold 80px arial"
+                ctx.fillStyle = "#805025"
+                ctx.textAlign = "center"
+                ctx.fillText(`🎉 You won!`, canvas.width/2, 300)
+                ctx.font = "bold 50px arial"
+                ctx.fillText(`Congratulations! You found all 6 lions.`, canvas.width/2, 380)
+            }
+            
+            function loop() {
+                if (gameState == "menu") {
+                    drawMenu()
+                } else if (gameState == "play") {
+                    updatePlay()
+                    drawPlay()
+                } else if (gameState == "end") {
+                    drawEnd()
+                }
+                requestAnimationFrame(loop)
+            }
+            loop()
+
+            function startGame() {
+                cameraX = WORLD_WIDTH/2 - canvas.width/2
+                cameraY = WORLD_HEIGHT/2 - canvas.height/2
+                cameraSpeed = 20
+
+                generateObjects()
+
+                lionsInsideViewport = {}
+                lionsCount = 0
+                capturedLionsCounter = 0
+                lionWasInViewport = {}
+                for (let obj_name in game_objects) {
+                    if (game_objects[obj_name].type === "lion") {
+                        lionWasInViewport[obj_name] = false
+                    }
+                }
+
+                // play bg music
+                bgMusic.loop = true
+                bgMusic.volume = 0.025
+                bgMusic.play()
+            }
+
+            const playBtn = document.getElementById("playBtn")
+            playBtn.addEventListener("click", () => {
+                gameState = "play"
+                playBtn.style.display = "none"
+
+                // play sound
+                startSound.loop = false
+                startSound.volume = 0.1
+                startSound.play()
+                
+                startGame()
+            })
+
+            const playAgainBtn = document.getElementById("playAgainBtn");
+            playAgainBtn.addEventListener("click", () => {
+                gameState = "play"
+                playBtn.style.display = "none"
+                playAgainBtn.style.display = "none"
+
+                // play sound
+                startSound.loop = false
+                startSound.volume = 0.05
+                startSound.play()
+                
+                startGame()
+            })
+
+            function isObjectVisible(obj) {
+                if ((obj.x + obj.width) >= (cameraX + 250) && obj.x <= (cameraX + canvas.width - 250)) {
+                    if ((obj.y + obj.height) >= (cameraY + 75) && obj.y <= (cameraY + canvas.height - 75)) {
+                        return true
+                    }
+                }
+                return false
+            }
+
+            function isObjectInViewport(obj) {
+                if ((obj.x + obj.width) >= cameraX && obj.x <= (cameraX + canvas.width)) {
+                    if ((obj.y + obj.height) >= cameraY && obj.y <= (cameraY + canvas.height)) {
+                        return true
+                    }
+                }
+                return false
+            }
+
+            // helper
+            function randomInt(min, max) {
+                return Math.random() * (max - min) + min
+            }
+
+        </script>
+    </canvas>
+
+    <style>
+        body {
+            margin: 0;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: black;
+        }
+
+        #playBtn {
+            top: 425px;
+        }
+        
+        #playAgainBtn {
+            display: none;
+            top: 500px;
+        }
+
+        .pushable {
+            position: absolute;
+            background: #805025;
+            border-radius: 12px;
+            border: none;
+            padding: 0;
+            cursor: pointer;
+            outline-offset: 4px;
+        }
+        .front {
+            display: block;
+            padding: 0.25em 1em;
+            border-radius: 12px;
+            border: 4px solid #805025;
+            font-size: 5em;
+            font-weight: 900;
+            background: #ffde59;
+            color: #805025;
+            transform: translateY(-6px);
+        }
+
+        .pushable:active .front {
+            transform: translateY(-2px);
+        }
+    </style>
+    
+</body>
+</html>
